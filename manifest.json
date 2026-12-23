@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "lucentdread.window-rules",
+  "name": "Window Rules",
+  "version": "1.0.0",
+  "author": "LucentDread",
+  "license": "MIT",
+  "description": "Click a window to make its workspace, floating state, position or size permanent, and see and edit the window rules in your Hyprland configuration.",
+  "kinds": ["bar-widget", "panel"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "panel": "Editor.qml"
+  },
+  "barWidget": {
+    "displayName": "Window Rules",
+    "description": "Pick a window and make its placement permanent",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
