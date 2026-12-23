@@ -6,7 +6,7 @@ const { execFileSync } = require("child_process")
 
 // RuleStore.js is a QML JS library; drop its pragma and load it as a script.
 const src = fs.readFileSync(path.join(__dirname, "..", "RuleStore.js"), "utf8").replace(".pragma library", "")
-const S = new Function(src + "; return { parseRules, describe, applyDraft, removeRule, problem, windowDraft, affects, isFor, exactPattern, quote }")()
+const S = new Function(src + "; return { parseRules, describe, applyDraft, removeRule, problem, windowDraft, affects, constants, isFor, exactPattern, quote }")()
 
 const off = { class: null, title: null, workspace: null, mode: null, size: null, move: null }
 const infoAt = (text, i) => S.describe(text, S.parseRules(text)[i])
@@ -96,6 +96,27 @@ assert.equal(S.windowDraft({ ...client, workspace: { id: -1337, name: "web" } },
 assert(S.isFor(infoAt(added.text, 0), client) && S.affects(infoAt(added.text, 0), client))
 const wide = 'o.window(".*", { float = true })'
 assert(S.affects(infoAt(wide, 0), client) && !S.isFor(infoAt(wide, 0), client), "a catch-all is not this window's rule")
+const other = { ...client, initialClass: "other" }
+const both = 'o.window("^(a\\\\.b|other)$", { float = true })'
+assert(S.isFor(infoAt(both, 0), client, [client]) && !S.isFor(infoAt(both, 0), client, [client, other]))
+const only = 'o.window({ class = "^a.b$", title = "^Nope$" }, { float = true })'
+assert(!S.affects(infoAt(only, 0), client) && !S.affects(infoAt('o.window({ class = "a.b", tag = "x" }, {})', 0), client))
+
+// Constants are followed for matching and shown, but stay locked.
+const named = `local APP = [[^(a\\.b|pear)$]] -- the app
+local WS, N = "1", 2
+local WS2 = "10"
+local H = 5 + 1
+local J = "a" .. "b"
+local TWICE = "1"
+TWICE = "2"
+hl.window_rule({ match = { initial_class = APP }, workspace = WS2 })
+o.window(UNKNOWN, { workspace = TWICE })
+`
+assert.deepStrictEqual(S.constants(named), { APP: "^(a\\.b|pear)$", WS2: "10" })
+assert(S.isFor(infoAt(named, 0), client, [client, other]) && !S.isFor(infoAt(named, 0), other))
+assert(infoAt(named, 0).workspace.locked && infoAt(named, 0).workspace.resolved === "10")
+assert(!S.affects(infoAt(named, 1), client) && infoAt(named, 1).workspace.resolved === null)
 
 // Every edited file still compiles, where Lua is around to say so.
 for (const text of [moved, tiled, added.text, hostile.text, change(file, 1, { title: "x" }), S.removeRule(file, 2)]) {

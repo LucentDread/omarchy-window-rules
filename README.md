@@ -34,6 +34,8 @@ Rules match the application's class. Turn on **Title is** as well to match only 
 
 **Right click** the icon for the list of rules, and of open windows, including those on other workspaces. Click a rule to edit it, delete it, or open its file.
 
+An open window marked **has a rule** is already covered by one of the rules above; clicking it opens that rule. General rules, such as one for every window, don't count.
+
 Both can also be opened from a terminal or a keybinding, and `active` starts from the focused window:
 
 ```bash
@@ -47,7 +49,7 @@ omarchy-shell shell toggle lucentdread.window-rules '{}'
 - It reads `~/.config/hypr/hyprland.lua` and the files under `~/.config/hypr` that it requires. Omarchy's own rules are not listed.
 - New rules go at the end of `windows.lua`, or of `hyprland.lua` if `windows.lua` isn't loaded.
 - An edit replaces only the value that changed. Comments, layout and other settings of the rule stay as they are.
-- Values set by code, such as a variable, show a lock and are left alone. Use **Open file** for those.
+- Values set by code, such as a variable, show a lock and are left alone. A variable that simply holds a text or a number (`local WS = "10"`) is followed, to show its value and to tell which windows the rule is for. Use **Open file** for those.
 - After writing, it has Hyprland check the configuration. If there is a new error, the file is put back as it was and the error is shown.
 - If the file changed since it was read, nothing is written.
 

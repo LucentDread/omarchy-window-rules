@@ -5,6 +5,7 @@
   "section.rules": "Vos règles",
   "section.windows": "Fenêtres ouvertes",
   "list.empty": "Aucune règle pour l’instant",
+  "list.hasRule": "a une règle",
   "list.float": "flottante",
   "list.tile": "en mosaïque",
   "list.workspace": "espace %1",

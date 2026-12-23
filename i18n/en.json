@@ -5,6 +5,7 @@
   "section.rules": "Your rules",
   "section.windows": "Open windows",
   "list.empty": "No rules yet",
+  "list.hasRule": "has a rule",
   "list.float": "floating",
   "list.tile": "tiled",
   "list.workspace": "workspace %1",

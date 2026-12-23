@@ -192,16 +192,29 @@ Item {
     var out = [{ kind: "section", title: "section.rules" }]
     for (var f = 0; f < files.length; f++) {
       var rules = RuleStore.parseRules(files[f].text)
+      var names = RuleStore.constants(files[f].text)
       for (var r = 0; r < rules.length; r++) {
         out.push({ kind: "rule", path: files[f].path, fileName: files[f].name, line: rules[r].line,
-          index: r, removable: rules[r].removable, info: RuleStore.describe(files[f].text, rules[r]) })
+          index: r, removable: rules[r].removable, info: RuleStore.describe(files[f].text, rules[r], names), app: "" })
+        // Named after the open window it is for, so both read the same.
+        var row = out[out.length - 1]
+        for (var w = 0; w < clients.length && !row.app; w++)
+          if (RuleStore.isFor(row.info, clients[w], clients)) row.app = RuleStore.className(clients[w])
       }
     }
-    if (out.length === 1) out.push({ kind: "none" })
+    var ruleRows = out.slice(1)
+    if (ruleRows.length === 0) out.push({ kind: "none" })
     out.push({ kind: "section", title: "section.windows" })
     var sorted = clients.slice().sort(function(a, b) { return a.focusHistoryID - b.focusHistoryID })
-    for (var c = 0; c < sorted.length; c++) out.push({ kind: "window", client: sorted[c] })
+    for (var c = 0; c < sorted.length; c++) out.push({ kind: "window", client: sorted[c], rule: ownRule(ruleRows, sorted[c]) })
     rows = out
+  }
+
+  // The rule that is about this window, the last one as Hyprland has it win.
+  function ownRule(ruleRows, target) {
+    for (var i = ruleRows.length - 1; i >= 0; i--)
+      if (ruleRows[i].kind === "rule" && RuleStore.isFor(ruleRows[i].info, target, clients)) return ruleRows[i]
+    return null
   }
 
   function ruleRow(path, index) {
@@ -215,11 +228,10 @@ Item {
   // The window's settings are filled in, and its rule's switches are on. When
   // the application has a rule already, that is the one to change.
   function editClient(target, reuse) {
-    var own = null
+    var own = ownRule(rows, target)
     var others = []
     for (var i = 0; i < rows.length; i++) {
       if (rows[i].kind !== "rule") continue
-      if (RuleStore.isFor(rows[i].info, target)) own = rows[i]
       if (RuleStore.affects(rows[i].info, target)) others.push(rows[i])
     }
     if (!reuse) own = null
@@ -330,9 +342,10 @@ Item {
 
   // ------------------------------------------------------------------- texts
 
-  function ruleTitle(info) {
+  function ruleTitle(info, app) {
     var parts = []
-    if (info["class"].on) parts.push(info["class"].locked ? info["class"].raw : RuleStore.plainPattern(info["class"].value))
+    if (app) parts.push(app)
+    else if (info["class"].on) parts.push(info["class"].locked ? info["class"].raw : RuleStore.plainPattern(info["class"].value))
     if (info.title.on) parts.push("“" + (info.title.locked ? info.title.raw : RuleStore.plainPattern(info.title.value)) + "”")
     if (parts.length === 0) parts.push(info.name || info.otherMatches.join(", ") || "?")
     return parts.join(" ")
@@ -340,7 +353,7 @@ Item {
 
   function ruleSummary(info) {
     var parts = []
-    if (info.workspace.on) parts.push(strings.t("list.workspace").arg(info.workspace.locked ? info.workspace.raw : info.workspace.value))
+    if (info.workspace.on) parts.push(strings.t("list.workspace").arg(info.workspace.locked ? (info.workspace.resolved || info.workspace.raw) : info.workspace.value))
     if (info.mode.on) parts.push(info.mode.locked ? info.mode.raw : strings.t("list." + info.mode.value))
     if (info.size.on) parts.push(info.size.locked ? strings.t("field.size").toLowerCase() : info.size.value.join("×"))
     if (info.move.on) parts.push(info.move.locked ? strings.t("field.move").toLowerCase() : info.move.value.join(", "))
@@ -456,7 +469,8 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       visible: setting.isLocked
       opacity: 0.6
-      text: strings.t("locked") + (setting.locked && setting.locked.raw ? " (" + setting.locked.raw.replace(/\s+/g, " ") + ")" : "")
+      text: strings.t("locked") + (setting.locked && setting.locked.raw ? " (" + setting.locked.raw.replace(/\s+/g, " ")
+        + (setting.locked.resolved ? " = " + setting.locked.resolved : "") + ")" : "")
     }
   }
 
@@ -581,8 +595,8 @@ Item {
                   anchors.margins: Style.spacing.lg
                   spacing: Style.space(2)
                   Label {
-                    width: parent.width
-                    text: row.modelData.kind === "rule" ? root.ruleTitle(row.modelData.info)
+                    width: parent.width - (ruleMark.visible ? ruleMark.width + Style.spacing.lg : 0)
+                    text: row.modelData.kind === "rule" ? root.ruleTitle(row.modelData.info, row.modelData.app)
                       : row.modelData.kind === "window" ? (row.modelData.client.initialClass || row.modelData.client.title) : ""
                     color: row.current ? Commons.Color.menu.selectedText : root.foreground
                   }
@@ -594,6 +608,16 @@ Item {
                     font.pixelSize: Style.font.bodySmall
                     opacity: 0.6
                   }
+                }
+                Label {
+                  id: ruleMark
+                  visible: row.modelData.kind === "window" && !!row.modelData.rule
+                  anchors.right: parent.right
+                  anchors.top: parent.top
+                  anchors.margins: Style.spacing.lg
+                  text: strings.t("list.hasRule")
+                  color: root.accent
+                  font.pixelSize: Style.font.bodySmall
                 }
                 MouseArea {
                   id: rowMouse

@@ -221,13 +221,47 @@ function describePair(text, node) {
   return out
 }
 
-// A rule as the editor shows it. Every field is { on, locked, raw, value }.
-function describe(text, rule) {
+// The file's plain constants, local NAME = "text" or a number, by name. One
+// that is assigned anywhere else as well is left out: its value isn't certain.
+function constants(text) {
+  var found = {}
+  var i = 0
+  while (i < text.length) {
+    i = skipTrivia(text, i)
+    if (i >= text.length) break
+    var after = stringEnd(text, i)
+    if (after > i) { i = after; continue }
+    var word = /^[A-Za-z_]\w*/.exec(text.substr(i, 80))
+    if (!word) { i++; continue }
+    var local = /^local\s+([A-Za-z_]\w*)\s*=(?!=)/.exec(text.substr(i, 200))
+    if (!local) { i += word[0].length; continue }
+    i = skipTrivia(text, i + local[0].length)
+    var end = stringEnd(text, i)
+    var number = /^-?\d+(?:\.\d+)?(?![\w.])/.exec(text.substr(i, 60))
+    if (end === i && !number) continue
+    var value = end > i ? unquote(text.slice(i, end)) : number[0]
+    i = end > i ? end : i + number[0].length
+    var assigned = text.match(new RegExp("\\b" + local[1] + "\\s*=(?!=)", "g")) || []
+    if (assigned.length === 1 && !/[.+\-*\/%^:\[]/.test(text[skipTrivia(text, i)] || "")) found[local[1]] = value
+  }
+  return found
+}
+
+// A rule as the editor shows it. Every field is { on, locked, raw, value },
+// and resolved: the value of the constant a locked one names, or null.
+// matchers holds every condition as { key, pattern }, null when unknown.
+function describe(text, rule, known) {
+  var names = known || constants(text)
+  function resolve(node) {
+    if (node.type === "string") return node.value
+    var raw = text.slice(node.start, node.end)
+    return node.type === "expr" && Object.prototype.hasOwnProperty.call(names, raw) ? names[raw] : null
+  }
   function field(key, read) {
     var entry = entryOf(rule.table, key)
     if (!entry) return { on: false, locked: !rule.table, raw: "", value: null }
     var value = read(entry.value)
-    return { on: true, locked: value === null, raw: text.slice(entry.value.start, entry.value.end), value: value }
+    return { on: true, locked: value === null, raw: text.slice(entry.value.start, entry.value.end), value: value, resolved: resolve(entry.value) }
   }
   function scalar(node) { return node.type === "string" || node.type === "number" ? String(node.value) : null }
   function bool(node) { return node.type === "bool" ? node.value : null }
@@ -247,12 +281,15 @@ function describe(text, rule) {
   var mode = { on: floating.on || tiled.on, locked: floating.locked || tiled.locked, raw: floating.raw || tiled.raw, value: null }
   if (mode.on && !mode.locked) mode.value = (floating.on ? floating.value : !tiled.value) ? "float" : "tile"
 
-  var known = { workspace: 1, float: 1, tile: 1, size: 1, move: 1, match: 1, name: 1 }
+  var shown = { workspace: 1, float: 1, tile: 1, size: 1, move: 1, match: 1, name: 1 }
   var others = []
   if (rule.table) rule.table.entries.forEach(function(e) {
-    if (e.key !== null && !known[e.key]) others.push(text.slice(e.start, e.value.end).replace(/\s+/g, " "))
+    if (e.key !== null && !shown[e.key]) others.push(text.slice(e.start, e.value.end).replace(/\s+/g, " "))
   })
   var otherMatches = []
+  var matchers = []
+  if (rule.match && rule.match.type !== "table") matchers.push({ key: "class", pattern: resolve(rule.match) })
+  if (rule.match && rule.match.type === "table") matchers = rule.match.entries.map(function(e) { return { key: e.key, pattern: resolve(e.value) } })
   if (rule.match && rule.match.type === "table") rule.match.entries.forEach(function(e) {
     if (e.key !== "class" && e.key !== "title") otherMatches.push(text.slice(e.start, e.value.end).replace(/\s+/g, " "))
   })
@@ -266,6 +303,7 @@ function describe(text, rule) {
     move: field("move", pair),
     others: others,
     otherMatches: otherMatches,
+    matchers: matchers,
     name: name && name.value.type === "string" ? name.value.value : ""
   }
 }
@@ -446,17 +484,25 @@ function windowDraft(client, monitors) {
   }
 }
 
-// Whether a rule applies to a window, judging by class and title alone.
+function className(client) { return client.initialClass || client["class"] || "" }
+
+// Whether a rule applies to a window as it opens, judging by class and title.
+// A rule with any other condition, or one set by code, is not judged.
 function affects(info, client) {
-  if (info["class"].locked || info.title.locked || info.otherMatches.length) return false
-  if (!info["class"].on && !info.title.on) return false
-  return (!info["class"].on || patternMatches(info["class"].value, client.initialClass || client["class"]))
-    && (!info.title.on || patternMatches(info.title.value, client.initialTitle || client.title))
+  var values = { "class": className(client), title: client.initialTitle || client.title || "" }
+  values.initial_class = values["class"]
+  values.initial_title = values.title
+  return info.matchers.length > 0 && info.matchers.every(function(m) {
+    return typeof m.pattern === "string" && values.hasOwnProperty(m.key) && patternMatches(m.pattern, values[m.key])
+  })
 }
 
-// Whether a rule is for exactly this application, so a pick should update it
-// instead of adding another.
-function isFor(info, client) {
-  return info["class"].on && !info["class"].locked && !info.title.on && !info.otherMatches.length
-    && plainPattern(info["class"].value.replace(/^(\^?)\((.*)\)(\$?)$/, "$1$2$3")) === (client.initialClass || client["class"])
+// Whether a rule is about this window's application in particular, so a pick
+// should open it instead of adding another. One that also takes other open
+// applications, or a made-up one, is a general rule.
+function isFor(info, client, clients) {
+  if (!affects(info, client)) return false
+  var made = "no-such-application-0"
+  if (affects(info, { initialClass: made, initialTitle: made })) return false
+  return !(clients || []).some(function(c) { return className(c) !== className(client) && affects(info, c) })
 }
