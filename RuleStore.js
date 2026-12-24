@@ -484,6 +484,43 @@ function windowDraft(client, monitors) {
   }
 }
 
+// Values that put a window at the start, middle or end of the screen, across
+// and down. Hyprland works them out from the size the window opens with.
+// The edges keep clear of the bar, gaps and border, as tiled windows do.
+function placements(monitor, gaps, border) {
+  var reserved = (monitor && monitor.reserved) || [0, 0, 0, 0] // left, top, right, bottom
+  var gap = String(gaps || "0").trim().split(/\s+/).map(Number) // as in CSS: top, right, bottom, left
+  var top = gap[0] || 0
+  var right = gap.length > 1 ? gap[1] || 0 : top
+  var bottom = gap.length > 2 ? gap[2] || 0 : top
+  var left = gap.length > 3 ? gap[3] || 0 : right
+  var edge = Number(border) || 0
+  function end(axis, margin) { return "monitor_" + axis + "-window_" + axis + (margin > 0 ? "-" + margin : "") }
+  return [
+    [String(reserved[0] + left + edge), "(monitor_w-window_w)/2", end("w", reserved[2] + right + edge)],
+    [String(reserved[1] + top + edge), "(monitor_h-window_h)/2", end("h", reserved[3] + bottom + edge)]
+  ]
+}
+
+// The position after choosing a spot, column and row being 0, 1 or 2. The
+// middle of a side only sets the coordinate of that side; the other one stays,
+// or is centered when there is none yet.
+function place(move, column, row, spots) {
+  var x = spots[0][column]
+  var y = spots[1][row]
+  if (column === 1 && row !== 1 && String(move[0]).trim()) x = move[0]
+  if (row === 1 && column !== 1 && String(move[1]).trim()) y = move[1]
+  return [x, y]
+}
+
+// The spot a position is at, as [column, row], or null.
+function spotOf(move, spots) {
+  var column = spots[0].indexOf(String(move[0]).trim())
+  var row = spots[1].indexOf(String(move[1]).trim())
+  if (column < 0 && row < 0 || column < 0 && row === 1 || row < 0 && column === 1) return null
+  return [column < 0 ? 1 : column, row < 0 ? 1 : row]
+}
+
 function className(client) { return client.initialClass || client["class"] || "" }
 
 // Whether a rule applies to a window as it opens, judging by class and title.

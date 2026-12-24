@@ -6,7 +6,7 @@ const { execFileSync } = require("child_process")
 
 // RuleStore.js is a QML JS library; drop its pragma and load it as a script.
 const src = fs.readFileSync(path.join(__dirname, "..", "RuleStore.js"), "utf8").replace(".pragma library", "")
-const S = new Function(src + "; return { parseRules, describe, applyDraft, removeRule, problem, windowDraft, affects, constants, isFor, exactPattern, quote }")()
+const S = new Function(src + "; return { parseRules, describe, applyDraft, removeRule, problem, windowDraft, affects, constants, isFor, exactPattern, quote, placements, place, spotOf }")()
 
 const off = { class: null, title: null, workspace: null, mode: null, size: null, move: null }
 const infoAt = (text, i) => S.describe(text, S.parseRules(text)[i])
@@ -101,6 +101,26 @@ const both = 'o.window("^(a\\\\.b|other)$", { float = true })'
 assert(S.isFor(infoAt(both, 0), client, [client]) && !S.isFor(infoAt(both, 0), client, [client, other]))
 const only = 'o.window({ class = "^a.b$", title = "^Nope$" }, { float = true })'
 assert(!S.affects(infoAt(only, 0), client) && !S.affects(infoAt('o.window({ class = "a.b", tag = "x" }, {})', 0), client))
+
+// Spots on the screen: a side's middle leaves the other coordinate alone.
+const spots = S.placements({ reserved: [0, 26, 0, 0] }, "10 20", 2)
+assert.deepStrictEqual(spots, [["22", "(monitor_w-window_w)/2", "monitor_w-window_w-22"], ["38", "(monitor_h-window_h)/2", "monitor_h-window_h-12"]])
+assert.deepStrictEqual(S.placements(null, null, null)[0], ["0", "(monitor_w-window_w)/2", "monitor_w-window_w"])
+assert.deepStrictEqual(S.place(["5", "6"], 2, 2, spots), [spots[0][2], spots[1][2]])
+assert.deepStrictEqual(S.place(["5", "6"], 1, 1, spots), [spots[0][1], spots[1][1]])
+assert.deepStrictEqual(S.place(["5", "6"], 1, 0, spots), ["5", "38"])
+assert.deepStrictEqual(S.place(["5", "6"], 1, 2, spots), ["5", spots[1][2]])
+assert.deepStrictEqual(S.place(["5", "6"], 0, 1, spots), ["22", "6"])
+assert.deepStrictEqual(S.place(["5", "6"], 2, 1, spots), [spots[0][2], "6"])
+assert.deepStrictEqual(S.place(["", ""], 1, 0, spots), [spots[0][1], "38"])
+for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) {
+  const at = S.place(["", ""], c, r, spots)
+  assert.deepStrictEqual(S.spotOf(at, spots), [c, r])
+  assert.equal(S.problem({ ...draft, move: at }, null), "")
+}
+assert.deepStrictEqual(S.spotOf(["5", "38"], spots), [1, 0])
+assert.equal(S.spotOf(["5", "6"], spots), null)
+assert.equal(S.spotOf(["5", spots[1][1]], spots), null)
 
 // Constants are followed for matching and shown, but stay locked.
 const named = `local APP = [[^(a\\.b|pear)$]] -- the app

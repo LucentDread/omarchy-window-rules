@@ -33,6 +33,13 @@ collect() {
   done < <(sed 's/--.*$//' "$file" | grep -oP "\brequire\s*\(?\s*[\"']\K[\w./-]+(?=[\"'])")
 }
 
+# A general: option as JSON, null when Hyprland doesn't say.
+option() {
+  local value
+  value=$(hyprctl getoption "general:$1" -j 2>/dev/null | jq -c --arg key "$2" '.[$key]' 2>/dev/null)
+  echo "${value:-null}"
+}
+
 list() {
   local file
   collect "$hypr/hyprland.lua"
@@ -42,10 +49,13 @@ list() {
       (($(stat -Lc %s "$file") < 100000)) || continue
       jq -n --arg path "$file" --arg name "${file#"$hypr"/}" --rawfile text "$file" '{path: $path, name: $name, text: $text}'
     done
-  } | jq -s --argjson clients "$(hyprctl clients -j)" --argjson monitors "$(hyprctl monitors -j)" '{
+  } | jq -s --argjson clients "$(hyprctl clients -j)" --argjson monitors "$(hyprctl monitors -j)" \
+    --argjson gaps "$(option gaps_out css)" --argjson border "$(option border_size int)" '{
     files: .,
     clients: [$clients[] | select(.mapped != false) | {address, class, title, initialClass, initialTitle, at, size, floating, monitor, workspace, focusHistoryID}],
-    monitors: [$monitors[] | {id, name, x, y}]
+    monitors: [$monitors[] | {id, name, x, y, reserved}],
+    gaps: $gaps,
+    border: $border
   }'
 }
 

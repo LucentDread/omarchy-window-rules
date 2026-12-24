@@ -32,6 +32,8 @@ Item {
   property var clients: []
   property var monitors: []
   property var rows: []
+  property var gaps: null
+  property var border: null
 
   // What the form is editing: a window, a rule, or both when a picked window
   // already has its rule. ruleIndex -1 adds a rule to filePath.
@@ -159,6 +161,8 @@ Item {
     files = data.files
     clients = data.clients
     monitors = data.monitors
+    gaps = data.gaps
+    border = data.border
     loaded = true
     rebuildRows()
 
@@ -295,6 +299,24 @@ Item {
     if (info && info.mode.locked) return
     modeOn = true
     mode = "float"
+  }
+
+  // The picked window's monitor, else the one the editor is on.
+  readonly property var spots: {
+    var monitor = null
+    for (var i = 0; i < monitors.length; i++)
+      if (client ? monitors[i].id === client.monitor : targetScreen && monitors[i].name === targetScreen.name) monitor = monitors[i]
+    return RuleStore.placements(monitor, gaps, border)
+  }
+
+  function placeAt(column, row) {
+    var move = RuleStore.place([xField.text, yField.text], column, row, spots)
+    xField.text = move[0]
+    yField.text = move[1]
+    xField.cursorPosition = 0
+    yField.cursorPosition = 0
+    moveOn = true
+    placementTurnedOn()
   }
 
   function save() {
@@ -485,6 +507,56 @@ Item {
     Item { id: firstHolder; width: pair.cell; height: pair.height }
     Label { id: divider; anchors.verticalCenter: parent.verticalCenter; text: pair.separator; opacity: 0.6 }
     Item { id: secondHolder; width: pair.cell; height: pair.height }
+  }
+
+  // The screen in small, with nine spots to put the window at.
+  component SpotGrid: Rectangle {
+    id: grid
+    readonly property var names: ["topLeft", "top", "topRight", "left", "center", "right", "bottomLeft", "bottom", "bottomRight"]
+    readonly property var spot: root.moveOn ? RuleStore.spotOf([xField.text, yField.text], root.spots) : null
+    property int hoveredIndex: -1
+    LayoutMirroring.enabled: false // Left is left on the screen, in any language.
+    LayoutMirroring.childrenInherit: true
+    width: Style.space(132)
+    radius: Style.cornerRadius
+    color: root.tint(0.06)
+    border.width: 1
+    border.color: root.tint(0.2)
+
+    Grid {
+      anchors.fill: parent
+      anchors.margins: Style.space(3)
+      columns: 3
+      Repeater {
+        model: 9
+        Item {
+          id: cell
+          required property int index
+          readonly property int column: index % 3
+          readonly property int row: Math.floor(index / 3)
+          readonly property bool chosen: !!grid.spot && grid.spot[0] === column && grid.spot[1] === row
+          width: parent.width / 3
+          height: parent.height / 3
+          Rectangle {
+            anchors.fill: parent
+            anchors.margins: Style.space(2)
+            radius: Math.min(Style.cornerRadius, Style.space(3))
+            color: cell.chosen ? root.accent : root.tint(area.containsMouse ? 0.35 : 0.12)
+          }
+          MouseArea {
+            id: area
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onContainsMouseChanged: {
+              if (containsMouse) grid.hoveredIndex = cell.index
+              else if (grid.hoveredIndex === cell.index) grid.hoveredIndex = -1
+            }
+            onClicked: root.placeAt(cell.column, cell.row)
+          }
+        }
+      }
+    }
   }
 
   // ------------------------------------------------------------------ window
@@ -766,7 +838,31 @@ Item {
               checked: root.moveOn
               locked: root.info ? root.info.move : null
               onToggled: { root.moveOn = !root.moveOn; if (root.moveOn) root.placementTurnedOn() }
+              height: isLocked ? Style.space(34) : Style.space(72)
+              Label {
+                anchors.left: parent.left
+                anchors.right: spotGrid.left
+                anchors.rightMargin: Style.spacing.lg
+                anchors.bottom: parent.bottom
+                text: strings.t(spotGrid.hoveredIndex < 0 ? "spot.hint" : "spot." + spotGrid.names[spotGrid.hoveredIndex])
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                font.pixelSize: Style.font.bodySmall
+                opacity: 0.6
+              }
+              SpotGrid {
+                id: spotGrid
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.topMargin: Style.space(2)
+              }
               Pair {
+                anchors.fill: undefined
+                anchors.left: parent.left
+                anchors.right: spotGrid.left
+                anchors.rightMargin: Style.spacing.lg
+                height: Style.space(38)
                 separator: ","
                 first: Input { id: xField; width: parent.width; anchors.verticalCenter: parent.verticalCenter; onTextEdited: root.moveOn = true }
                 second: Input { id: yField; width: parent.width; anchors.verticalCenter: parent.verticalCenter; onTextEdited: root.moveOn = true }

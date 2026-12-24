@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "lucentdread.window-rules",
   "name": "Window Rules",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "LucentDread",
   "license": "MIT",
   "description": "Click a window to make its workspace, floating state, position or size permanent, and see and edit the window rules in your Hyprland configuration.",
