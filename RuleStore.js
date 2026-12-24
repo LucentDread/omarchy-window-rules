@@ -513,6 +513,12 @@ function place(move, column, row, spots) {
   return [x, y]
 }
 
+// The position centered across (axis 0) or down (axis 1) only. The other
+// coordinate stays, or is centered when there is none yet.
+function center(move, axis, spots) {
+  return [0, 1].map(function(i) { return i === axis || !String(move[i]).trim() ? spots[i][1] : move[i] })
+}
+
 // The spot a position is at, as [column, row], or null.
 function spotOf(move, spots) {
   var column = spots[0].indexOf(String(move[0]).trim())

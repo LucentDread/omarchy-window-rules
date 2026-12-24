@@ -28,7 +28,7 @@ Rules match the application's class. Turn on **Title is** as well to match only 
 
 - To open on a workspace without switching to it, write `4 silent`.
 - Size and position accept Hyprland's expressions, such as `monitor_w-20`.
-- The small screen next to the position puts the window in a corner, against a side or in the center, whatever its size. The middle of a side changes only one coordinate: top and bottom keep the horizontal position, left and right the vertical one. Edges keep clear of the bar and gaps.
+- The small screen next to the position puts the window in a corner, against a side or in the center, whatever its size. The middle of a side changes only one coordinate: top and bottom keep the horizontal position, left and right the vertical one. **Center** under a coordinate centers the window that way only. Edges keep clear of the bar and gaps.
 - Position is relative to the corner of the monitor the window opens on.
 
 ## Seeing and editing your rules

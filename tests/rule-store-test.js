@@ -6,7 +6,7 @@ const { execFileSync } = require("child_process")
 
 // RuleStore.js is a QML JS library; drop its pragma and load it as a script.
 const src = fs.readFileSync(path.join(__dirname, "..", "RuleStore.js"), "utf8").replace(".pragma library", "")
-const S = new Function(src + "; return { parseRules, describe, applyDraft, removeRule, problem, windowDraft, affects, constants, isFor, exactPattern, quote, placements, place, spotOf }")()
+const S = new Function(src + "; return { parseRules, describe, applyDraft, removeRule, problem, windowDraft, affects, constants, isFor, exactPattern, quote, placements, place, center, spotOf }")()
 
 const off = { class: null, title: null, workspace: null, mode: null, size: null, move: null }
 const infoAt = (text, i) => S.describe(text, S.parseRules(text)[i])
@@ -113,6 +113,9 @@ assert.deepStrictEqual(S.place(["5", "6"], 1, 2, spots), ["5", spots[1][2]])
 assert.deepStrictEqual(S.place(["5", "6"], 0, 1, spots), ["22", "6"])
 assert.deepStrictEqual(S.place(["5", "6"], 2, 1, spots), [spots[0][2], "6"])
 assert.deepStrictEqual(S.place(["", ""], 1, 0, spots), [spots[0][1], "38"])
+assert.deepStrictEqual(S.center(["300", "498"], 0, spots), [spots[0][1], "498"])
+assert.deepStrictEqual(S.center(["300", "498"], 1, spots), ["300", spots[1][1]])
+assert.deepStrictEqual(S.center(["", ""], 0, spots), [spots[0][1], spots[1][1]])
 for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) {
   const at = S.place(["", ""], c, r, spots)
   assert.deepStrictEqual(S.spotOf(at, spots), [c, r])

@@ -34,6 +34,7 @@ Item {
   property var rows: []
   property var gaps: null
   property var border: null
+  property int hoveredAxis: -1
 
   // What the form is editing: a window, a rule, or both when a picked window
   // already has its rule. ruleIndex -1 adds a rule to filePath.
@@ -310,7 +311,15 @@ Item {
   }
 
   function placeAt(column, row) {
-    var move = RuleStore.place([xField.text, yField.text], column, row, spots)
+    setMove(RuleStore.place([xField.text, yField.text], column, row, spots))
+  }
+
+  // Centers across (axis 0) or down (axis 1), leaving the other coordinate.
+  function centerAxis(axis) {
+    setMove(RuleStore.center([xField.text, yField.text], axis, spots))
+  }
+
+  function setMove(move) {
     xField.text = move[0]
     yField.text = move[1]
     xField.cursorPosition = 0
@@ -507,6 +516,25 @@ Item {
     Item { id: firstHolder; width: pair.cell; height: pair.height }
     Label { id: divider; anchors.verticalCenter: parent.verticalCenter; text: pair.separator; opacity: 0.6 }
     Item { id: secondHolder; width: pair.cell; height: pair.height }
+  }
+
+  // Centers one coordinate, under its field.
+  component CenterButton: Button {
+    property int axis: 0
+    width: parent.width
+    text: strings.t(axis === 0 ? "center.x" : "center.y")
+    foreground: root.foreground
+    fontFamily: root.fontFamily
+    fontSize: Style.font.bodySmall
+    horizontalPadding: Style.space(4)
+    verticalPadding: Style.space(3)
+    bordered: true
+    selected: root.moveOn && (axis === 0 ? xField : yField).text.trim() === root.spots[axis][1]
+    onClicked: root.centerAxis(axis)
+    onHovered: function(isHovered) {
+      if (isHovered) root.hoveredAxis = axis
+      else if (root.hoveredAxis === axis) root.hoveredAxis = -1
+    }
   }
 
   // The screen in small, with nine spots to put the window at.
@@ -838,13 +866,14 @@ Item {
               checked: root.moveOn
               locked: root.info ? root.info.move : null
               onToggled: { root.moveOn = !root.moveOn; if (root.moveOn) root.placementTurnedOn() }
-              height: isLocked ? Style.space(34) : Style.space(72)
+              height: isLocked ? Style.space(34) : Style.space(104)
               Label {
                 anchors.left: parent.left
                 anchors.right: spotGrid.left
                 anchors.rightMargin: Style.spacing.lg
                 anchors.bottom: parent.bottom
-                text: strings.t(spotGrid.hoveredIndex < 0 ? "spot.hint" : "spot." + spotGrid.names[spotGrid.hoveredIndex])
+                text: strings.t(root.hoveredAxis >= 0 ? (root.hoveredAxis === 0 ? "center.x.hint" : "center.y.hint")
+                  : spotGrid.hoveredIndex < 0 ? "spot.hint" : "spot." + spotGrid.names[spotGrid.hoveredIndex])
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 font.pixelSize: Style.font.bodySmall
@@ -854,8 +883,19 @@ Item {
                 id: spotGrid
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.bottom: parent.bottom
                 anchors.topMargin: Style.space(2)
+                height: Style.space(70)
+              }
+              Pair {
+                anchors.fill: undefined
+                anchors.left: parent.left
+                anchors.right: spotGrid.left
+                anchors.rightMargin: Style.spacing.lg
+                y: Style.space(40)
+                height: Style.space(28)
+                separator: " "
+                first: CenterButton { axis: 0 }
+                second: CenterButton { axis: 1 }
               }
               Pair {
                 anchors.fill: undefined
